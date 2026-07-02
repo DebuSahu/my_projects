@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Access control blueprint — RBAC schema permissions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bp-900:#0B1E33;
+    --bp-800:#122A46;
+    --bp-700:#1B3A63;
+    --bp-600:#274A78;
+    --line:#B9D3E6;
+    --line-dim:#4E6C8C;
+    --paper:#EAF1F7;
+    --muted:#7C93AC;
+    --cyan:#5FB4D9;
+    --amber:#E8A33D;
+    --coral:#E2654B;
+    --teal:#4FAE8C;
+    --violet:#9C8FE0;
+    --green:#4CAF50;
+    --pink:#E25A7C;
+    --radius:10px;
+    --font-display:'Space Grotesk',sans-serif;
+    --font-mono:'IBM Plex Mono',monospace;
+    --font-sans:'IBM Plex Sans',sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background-color:var(--bp-900);
+    background-image:
+      linear-gradient(var(--bp-800) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bp-800) 1px, transparent 1px);
+    background-size:28px 28px;
+    color:var(--paper);
+    font-family:var(--font-sans);
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 24px 64px;}
+  header.page{margin-bottom:28px;}
+  .eyebrow{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.14em;
+    color:var(--cyan);
+    text-transform:uppercase;
+    margin:0 0 10px;
+  }
+  h1{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:clamp(24px,3.4vw,34px);
+    margin:0 0 8px;
+    color:var(--paper);
+  }
+  .sub{
+    color:var(--muted);
+    font-size:14px;
+    max-width:640px;
+    line-height:1.6;
+    margin:0;
+  }
+  .layout{
+    display:grid;
+    grid-template-columns:270px 1fr;
+    gap:22px;
+    align-items:start;
+  }
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr;}
+  }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    background:var(--bp-800);
+    border:1px solid var(--bp-600);
+    border-radius:var(--radius);
+    padding:16px;
+    position:sticky;
+    top:20px;
+  }
+  @media (max-width:860px){ .sidebar{position:static;} }
+
+  .search{
+    display:block;
+    width:100%;
+    background:var(--bp-900);
+    border:1px solid var(--bp-600);
+    color:var(--paper);
+    font-family:var(--font-sans);
+    font-size:13px;
+    padding:9px 11px;
+    border-radius:6px;
+    margin-bottom:8px;
+  }
+  .search::placeholder{color:var(--muted);}
+  .search:focus-visible{outline:2px solid var(--cyan);outline-offset:1px;}
+
+  .suggestions{list-style:none;margin:0 0 14px;padding:0;display:none;flex-direction:column;gap:4px;}
+  .suggestions.show{display:flex;}
+  .suggestions button{
+    width:100%;text-align:left;background:var(--bp-700);border:1px solid var(--bp-600);
+    color:var(--paper);font-family:var(--font-sans);font-size:12.5px;padding:7px 9px;border-radius:5px;cursor:pointer;
+  }
+  .suggestions button:hover, .suggestions button:focus-visible{border-color:var(--cyan);}
+  .suggestions .match-role{font-family:var(--font-mono);color:var(--cyan);}
+
+  .group-label{
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin:16px 0 8px;
+  }
+  .group-label:first-of-type{margin-top:4px;}
+  .role-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;}
+  .role-btn{
+    width:100%;
+    display:flex;justify-content:space-between;align-items:center;gap:8px;
+    background:transparent;
+    border:1px solid transparent;
+    border-left:3px solid var(--cat-color,var(--line-dim));
+    color:var(--paper);
+    font-family:var(--font-mono);
+    font-size:13px;
+    padding:8px 10px;
+    border-radius:0 6px 6px 0;
+    cursor:pointer;
+    text-align:left;
+  }
+  .role-btn .count{font-family:var(--font-sans);font-size:11px;color:var(--muted);}
+  .role-btn:hover{background:var(--bp-700);}
+  .role-btn[aria-pressed="true"]{background:var(--bp-700);border-color:var(--cat-color,var(--line));}
+  .role-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;}
+
+  /* ---------- Main panel ---------- */
+  .panel{
+    background:var(--bp-800);
+    border:1px solid var(--bp-600);
+    border-radius:var(--radius);
+    padding:22px 22px 0;
+  }
+  .panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:flex-start;margin-bottom:14px;}
+  .role-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+  .role-title h2{
+    font-family:var(--font-display);font-size:26px;font-weight:600;margin:0;
+    letter-spacing:0.01em;
+  }
+  .cat-badge{
+    font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;
+    padding:3px 8px;border-radius:999px;border:1px solid var(--cat-color);color:var(--cat-color);
+  }
+  .users{display:flex;flex-wrap:wrap;gap:6px;max-width:420px;}
+  .chip{
+    font-family:var(--font-mono);font-size:11.5px;background:var(--bp-700);border:1px solid var(--bp-600);
+    padding:4px 9px;border-radius:999px;color:var(--paper);
+  }
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:6px 0 16px;}
+  .legend-item{display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;color:var(--muted);}
+  .legend-dot{width:8px;height:8px;border-radius:50%;background:var(--dot-color);}
+
+  .diagram-card{
+    background:var(--bp-900);
+    border:1px solid var(--bp-600);
+    border-radius:8px;
+    padding:10px 8px 0;
+    overflow-x:auto;
+  }
+  svg.blueprint{display:block;width:100%;height:auto;min-width:560px;}
+
+  .titleblock{
+    display:flex;flex-wrap:wrap;
+    font-family:var(--font-mono);font-size:10.5px;color:var(--muted);
+    border-top:1px dashed var(--bp-600);
+    margin-top:2px;
+  }
+  .titleblock span{
+    padding:8px 14px;border-right:1px dashed var(--bp-600);
+  }
+  .titleblock span:last-child{border-right:none;}
+  .titleblock .status{color:var(--teal);}
+
+  .footnote{
+    font-size:12.5px;color:var(--muted);line-height:1.6;
+    border-left:2px solid var(--amber);padding:8px 0 8px 12px;margin:18px 0 4px;
+  }
+
+  table.rules{
+    width:100%;border-collapse:collapse;margin:18px 0 22px;font-size:12.5px;
+  }
+  table.rules caption{text-align:left;font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+  table.rules th, table.rules td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bp-600);}
+  table.rules th{font-family:var(--font-mono);font-weight:500;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;}
+  table.rules td.schema{font-family:var(--font-mono);}
+  table.rules td.perm{font-family:var(--font-mono);font-weight:600;}
+
+  .row .connector, .row-appear{animation:none;}
+  @media (prefers-reduced-motion: no-preference){
+    .connector.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw .7s ease forwards;}
+    .row-group.appear{opacity:0;transform:translateX(6px);animation:rowIn .45s ease forwards;}
+    .check-mark{opacity:0;animation:checkIn .3s ease forwards;}
+    @keyframes draw{to{stroke-dashoffset:0;}}
+    @keyframes rowIn{to{opacity:1;transform:translateX(0);}}
+    @keyframes checkIn{to{opacity:1;}}
+  }
+
+  footer.page{margin-top:26px;color:var(--muted);font-size:11.5px;font-family:var(--font-mono);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <p class="eyebrow">GIS data platform &middot; access control</p>
+    <h1>Permission blueprint</h1>
+    <p class="sub">Every role checked against the same six schemas, with one shared rulebook and three deliberate exceptions. Pick a role, or find a user, to trace its exact grant.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <input class="search" id="search" type="search" placeholder="Find a user…" aria-label="Find a user">
+      <ul class="suggestions" id="suggestions"></ul>
+      <div id="sidebar-groups"></div>
+    </aside>
+
+    <main class="panel" id="panel" aria-live="polite"></main>
+  </div>
+
+  <footer class="page">RBAC-BLUEPRINT &middot; STATIC REFERENCE, NOT A LIVE PERMISSIONS FEED</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var CAT_COLOR = { standard:"var(--cyan)", elevated:"var(--amber)", service:"var(--coral)" };
+  var CAT_LABEL = { standard:"Standard", elevated:"Elevated", service:"Service" };
+  var TAG_COLOR = { select:"var(--cyan)", edit:"var(--amber)", all:"var(--coral)", insert:"var(--teal)", update:"var(--pink)", special:"var(--violet)" };
+  var TAG_LABEL = { select:"SELECT", edit:"EDIT", all:"ALL", insert:"SELECT + INSERT", update:"SELECT+UPDATE", special:"CREATE SCHEMA" };
+
+  function standardRules(roleId){
+    return [
+      {schema:"all_error", perm:"SELECT + UPDATE", tag:"update", note:"Read error logs and add exceptions"},
+      {schema:roleId+"_tables", label:"mmimaster -> Only "+roleId+" group tables", perm:"EDIT", tag:"edit", note:"This role's tables only"},
+      {schema:"qeye_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"audit_log", perm:"SELECT + INSERT", tag:"insert", note:"Append audit trail"},
+      {schema:"cust_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"reference_schema", perm:"SELECT", tag:"select", note:"Read-only lookup"}
+    ];
+  }
+
+  var ROLES = [
+    {id:"road", name:"ROAD", category:"standard", users:["Akhilesh","Manoj"], rules:standardRules("road")},
+    {id:"poi", name:"POI", category:"standard", users:["Shama","Prunita","Dolly","Naveen"], rules:standardRules("poi")},
+    {id:"landuse", name:"LANDUSE", category:"standard", users:["Ajeet","Bhuwan","Ravinder"], rules:standardRules("landuse")},
+    {id:"other", name:"OTHER", category:"standard", users:["Sumit","Deepak","Kuldeep"], rules:standardRules("other")},
+    {id:"census", name:"CENSUS", category:"standard", users:["Prashali"], rules:standardRules("census")},
+    {id:"premium", name:"PREMIUM", category:"standard", users:["Jitendra","Pankaj","Rohit"], rules:standardRules("premium")},
+    {id:"address", name:"ADDRESS", category:"standard", users:["Shashi","Mukesh","Shashank_Upreti","Amar"], rules:standardRules("address")},
+    {id:"master", name:"MASTER", category:"elevated", users:["Ramesh","Ratnakar","Shashank","Bhagat","Sushil"], rules:[
+      {schema:"all_error", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"mmimaster", label:"mmimaster, All tables", perm:"EDIT", tag:"edit", note:"Not limited to one group"},
+      {schema:"qeye_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"audit_log", perm:"SELECT + INSERT", tag:"insert", note:"Append audit trail"},
+      {schema:"cust_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"reference_schema", perm:"SELECT", tag:"select", note:"Read-only lookup"}
+    ], footnote:"MASTER is the only role with unrestricted table access — every other role edits its own group only."},
+    {id:"app_prod", name:"APP_PROD", category:"service", users:["PROD_APP"], rules:[
+      {schema:"cust_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"reference_schema", perm:"SELECT", tag:"select", note:"Read-only lookup"},
+      {schema:"qeye_script", perm:"ALL", tag:"all", note:"Full access"},
+      {schema:"(schema-level)", label:"Schema creation", perm:"CREATE SCHEMA", tag:"special", note:"Can provision new schemas"}
+    ], footnote:"APP_PROD is a service account, not a person — the only role that can create new schemas."},
+    {id:"qgis_user", name:"QGIS_USER", category:"service", users:["All authenticated users"], rules:[
+      {schema:"all_error", perm:"SELECT", tag:"select", note:"Read/View error files only"}
+    ], footnote:"Every authenticated user gets QGIS_USER automatically, on top of whatever other role they hold."}
+  ];
+
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var activeId = "road";
+
+  function byId(id){ for (var i=0;i<ROLES.length;i++){ if (ROLES[i].id===id) return ROLES[i]; } return null; }
+
+  /* ---------------- Sidebar ---------------- */
+  function buildSidebar(){
+    var groups = {standard:[], elevated:[], service:[]};
+    ROLES.forEach(function(r){ groups[r.category].push(r); });
+    var host = document.getElementById("sidebar-groups");
+    host.innerHTML = "";
+    ["standard","elevated","service"].forEach(function(cat){
+      var label = document.createElement("p");
+      label.className = "group-label";
+      label.textContent = CAT_LABEL[cat] + " roles";
+      host.appendChild(label);
+      var ul = document.createElement("ul");
+      ul.className = "role-list";
+      groups[cat].forEach(function(r){
+        var li = document.createElement("li");
+        var btn = document.createElement("button");
+        btn.className = "role-btn";
+        btn.style.setProperty("--cat-color", CAT_COLOR[cat]);
+        btn.setAttribute("aria-pressed", r.id===activeId ? "true":"false");
+        btn.dataset.role = r.id;
+        btn.innerHTML = "<span>"+r.name+"</span><span class=\"count\">"+r.users.length+"</span>";
+        btn.addEventListener("click", function(){ selectRole(r.id); });
+        li.appendChild(btn);
+        ul.appendChild(li);
+      });
+      host.appendChild(ul);
+    });
+  }
+
+  function refreshSidebarState(){
+    document.querySelectorAll(".role-btn").forEach(function(b){
+      b.setAttribute("aria-pressed", b.dataset.role===activeId ? "true":"false");
+    });
+  }
+
+  /* ---------------- Search ---------------- */
+  var searchInput = document.getElementById("search");
+  var suggestBox = document.getElementById("suggestions");
+
+  searchInput.addEventListener("input", function(){
+    var q = searchInput.value.trim().toLowerCase();
+    suggestBox.innerHTML = "";
+    if (q.length < 2){ suggestBox.classList.remove("show"); return; }
+    var matches = [];
+    ROLES.forEach(function(r){
+      r.users.forEach(function(u){
+        if (u.toLowerCase().indexOf(q) !== -1) matches.push({user:u, role:r});
+      });
+    });
+    if (!matches.length){ suggestBox.classList.remove("show"); return; }
+    matches.slice(0,6).forEach(function(m){
+      var li = document.createElement("li");
+      var btn = document.createElement("button");
+      btn.innerHTML = m.user + " &rarr; <span class=\"match-role\">"+m.role.name+"</span>";
+      btn.addEventListener("click", function(){
+        selectRole(m.role.id);
+        searchInput.value = "";
+        suggestBox.classList.remove("show");
+        suggestBox.innerHTML = "";
+      });
+      li.appendChild(btn);
+      suggestBox.appendChild(li);
+    });
+    suggestBox.classList.add("show");
+  });
+
+  /* ---------------- Diagram builder ---------------- */
+  function badgeWidth(perm){ return Math.max(60, perm.length*7+20); }
+
+  function diagramSVG(role){
+    var rows = role.rules;
+    var rowH = 60, gap = 16, pitch = rowH+gap, startY = 20;
+    var rowYs = rows.map(function(_,i){ return startY + i*pitch; });
+    var rowCenters = rowYs.map(function(y){ return y + rowH/2; });
+    var lastBottom = rowYs[rowYs.length-1] + rowH;
+    var midY = (rowCenters[0] + rowCenters[rowCenters.length-1]) / 2;
+
+    var roleBoxW=170, roleBoxH=64, roleBoxX=20;
+    var roleBoxY = midY - roleBoxH/2;
+
+    var diaW=130, diaH=84;
+    var diaCx = roleBoxX + roleBoxW + 95;
+    var diaLeft = diaCx - diaW/2, diaRight = diaCx + diaW/2;
+    var diaTop = midY - diaH/2, diaBottom = midY + diaH/2;
+
+    var rowX = diaRight + 56, rowW = 400;
+    var viewW = rowX + rowW + 20;
+    var viewH = Math.max(lastBottom, diaBottom, roleBoxY+roleBoxH) + 30;
+
+    var parts = [];
+    parts.push('<svg class="blueprint" viewBox="0 0 '+viewW+' '+viewH+'" role="img" xmlns="http://www.w3.org/2000/svg">');
+    parts.push('<title>'+role.name+' permission flow</title>');
+    parts.push('<desc>'+role.name+' is checked against '+rows.length+' schema rule(s); each ends in access granted.</desc>');
+
+    // role box
+    parts.push('<rect x="'+roleBoxX+'" y="'+roleBoxY+'" width="'+roleBoxW+'" height="'+roleBoxH+'" rx="8" fill="var(--bp-800)" stroke="var(--line)" stroke-width="1" stroke-dasharray="5 3"/>');
+    parts.push('<text x="'+(roleBoxX+16)+'" y="'+(roleBoxY+24)+'" font-family="IBM Plex Mono" font-size="9.5" letter-spacing="0.08em" fill="var(--muted)">ROLE</text>');
+    parts.push('<text x="'+(roleBoxX+16)+'" y="'+(roleBoxY+44)+'" font-family="Space Grotesk" font-weight="600" font-size="17" fill="var(--paper)">'+role.name+'</text>');
+
+    // connector role -> diamond
+    parts.push('<line class="connector'+(reduceMotion?'':' draw')+'" x1="'+(roleBoxX+roleBoxW)+'" y1="'+midY+'" x2="'+diaLeft+'" y2="'+midY+'" stroke="var(--line)" stroke-width="1.25" fill="none"/>');
+    parts.push('<circle cx="'+(roleBoxX+roleBoxW)+'" cy="'+midY+'" r="2.5" fill="var(--line)"/>');
+
+    // diamond
+    var pts = diaCx+','+diaTop+' '+diaRight+','+midY+' '+diaCx+','+diaBottom+' '+diaLeft+','+midY;
+    parts.push('<polygon points="'+pts+'" fill="var(--bp-800)" stroke="var(--line)" stroke-width="1"/>');
+    parts.push('<text x="'+diaCx+'" y="'+(midY+4)+'" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" letter-spacing="0.06em" fill="var(--paper)">SCHEMA?</text>');
+
+    // rows
+    rows.forEach(function(rule, i){
+      var y = rowYs[i], cy = rowCenters[i];
+      var bw = badgeWidth(rule.perm);
+      var label = rule.label || rule.schema;
+      var color = TAG_COLOR[rule.tag];
+      var delay = reduceMotion ? 0 : i*90;
+
+      parts.push('<path class="connector'+(reduceMotion?'':' draw')+'" style="animation-delay:'+delay+'ms" d="M'+diaRight+','+midY+' L'+(diaRight+28)+','+midY+' L'+(diaRight+28)+','+cy+' L'+rowX+','+cy+'" fill="none" stroke="var(--line)" stroke-width="1.1"/>');
+
+      parts.push('<g class="row-group'+(reduceMotion?'':' appear')+'" style="animation-delay:'+(delay+120)+'ms">');
+      parts.push('<rect x="'+rowX+'" y="'+y+'" width="'+rowW+'" height="'+rowH+'" rx="6" fill="var(--bp-700)" stroke="var(--bp-600)" stroke-width="1"/>');
+      parts.push('<text x="'+(rowX+16)+'" y="'+(y+22)+'" font-family="IBM Plex Mono" font-size="12.5" fill="var(--paper)">'+label+'</text>');
+      parts.push('<rect x="'+(rowX+16)+'" y="'+(y+30)+'" width="'+bw+'" height="18" rx="9" fill="'+color+'" opacity="0.16"/>');
+      parts.push('<text x="'+(rowX+16+bw/2)+'" y="'+(y+43)+'" text-anchor="middle" font-family="IBM Plex Mono" font-size="10.5" font-weight="600" fill="'+color+'">'+rule.perm+'</text>');
+      parts.push('<text x="'+(rowX+16+bw+10)+'" y="'+(y+43)+'" font-family="IBM Plex Sans" font-size="11" fill="var(--muted)">'+rule.note+'</text>');
+
+      var checkX = rowX+rowW-32;
+      parts.push('<g class="check-mark" style="animation-delay:'+(delay+380)+'ms" transform="translate('+checkX+','+cy+')">');
+      parts.push('<circle r="11" fill="none" stroke="var(--teal)" stroke-width="1.5"/>');
+      parts.push('<path d="M-4,0 L-1,4 L5,-5" fill="none" stroke="var(--teal)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>');
+      parts.push('<title>Access granted</title>');
+      parts.push('</g>');
+      parts.push('</g>');
+    });
+
+    parts.push('</svg>');
+    return parts.join("");
+  }
+
+  /* ---------------- Main panel render ---------------- */
+  function renderPanel(role){
+    var panel = document.getElementById("panel");
+    var color = CAT_COLOR[role.category];
+
+    var usersHtml = role.users.map(function(u){ return '<span class="chip">'+u+'</span>'; }).join("");
+
+    var tagsUsed = [];
+    role.rules.forEach(function(r){ if (tagsUsed.indexOf(r.tag)===-1) tagsUsed.push(r.tag); });
+    var legendHtml = tagsUsed.map(function(t){
+      return '<span class="legend-item"><span class="legend-dot" style="--dot-color:'+TAG_COLOR[t]+'"></span>'+TAG_LABEL[t]+'</span>';
+    }).join("");
+
+    var tableRows = role.rules.map(function(r){
+      return '<tr><td class="schema">'+(r.label||r.schema)+'</td><td class="perm" style="color:'+TAG_COLOR[r.tag]+'">'+r.perm+'</td><td>'+r.note+'</td><td style="color:var(--teal)">Granted</td></tr>';
+    }).join("");
+
+    var footnoteHtml = role.footnote ? '<p class="footnote">'+role.footnote+'</p>' : "";
+
+    panel.innerHTML =
+      '<div class="panel-head">' +
+        '<div class="role-title">' +
+          '<h2>'+role.name+'</h2>' +
+          '<span class="cat-badge" style="--cat-color:'+color+'">'+CAT_LABEL[role.category]+'</span>' +
+        '</div>' +
+        '<div class="users">'+usersHtml+'</div>' +
+      '</div>' +
+      '<div class="legend">'+legendHtml+'</div>' +
+      '<div class="diagram-card">' + diagramSVG(role) +
+        '<div class="titleblock">' +
+          '<span>DWG&nbsp;NO&nbsp;RBAC-'+role.id.toUpperCase()+'</span>' +
+          '<span>REV&nbsp;'+role.rules.length+'</span>' +
+          '<span>SCOPE&nbsp;'+CAT_LABEL[role.category]+'</span>' +
+          '<span class="status">STATUS&nbsp;GRANTED</span>' +
+        '</div>' +
+      '</div>' +
+      footnoteHtml +
+      '<table class="rules">' +
+        '<caption>Full rule detail</caption>' +
+        '<thead><tr><th>Schema</th><th>Permission</th><th>Scope</th><th>Outcome</th></tr></thead>' +
+        '<tbody>'+tableRows+'</tbody>' +
+      '</table>';
+  }
+
+  function selectRole(id){
+    var role = byId(id);
+    if (!role) return;
+    activeId = id;
+    refreshSidebarState();
+    renderPanel(role);
+  }
+
+  buildSidebar();
+  selectRole(activeId);
+})();
+</script>
+</body>
+</html>
